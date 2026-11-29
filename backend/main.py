@@ -22,6 +22,7 @@ import incident_management as im
 import automation_rules as rules_engine
 import customer_intelligence as cust_intel
 import omnichannel as omni
+import compliance_guardrails as compliance
 
 app = FastAPI(title="AI Support Intelligence API")
 
@@ -34,7 +35,7 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-# Initialize DB, collaboration, QA, incident, automation, customer, and omnichannel tables
+# Initialize DB, collaboration, QA, incident, automation, customer, omnichannel, and compliance tables
 db.init_db()
 collab.init_collaboration_db()
 qam.init_qa_db()
@@ -42,6 +43,10 @@ im.init_incident_db()
 rules_engine.init_rules_db()
 cust_intel.init_customer_db()
 omni.init_omnichannel_db()
+compliance.init_compliance_db()
+
+class ComplianceScanTextRequest(BaseModel):
+    text: str
 
 class ChannelSimulateRequest(BaseModel):
     channel: str = "whatsapp"
@@ -969,6 +974,32 @@ def send_channel_reply_endpoint(ticket_id: int, req: ChannelReplyRequest):
         raise HTTPException(status_code=404, detail=str(e))
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
+
+# ==========================================
+# Security & PII Compliance Guardrail API
+# ==========================================
+
+@app.get("/api/compliance/summary")
+def get_compliance_summary_endpoint():
+    return compliance.get_compliance_summary()
+
+@app.post("/api/compliance/scan-text")
+def scan_text_compliance_endpoint(req: ComplianceScanTextRequest):
+    return compliance.scan_text_for_pii(req.text)
+
+@app.get("/api/tickets/{ticket_id}/compliance")
+def get_ticket_compliance_endpoint(ticket_id: int):
+    try:
+        return compliance.scan_ticket(ticket_id)
+    except ValueError as e:
+        raise HTTPException(status_code=404, detail=str(e))
+
+@app.post("/api/tickets/{ticket_id}/compliance/redact")
+def redact_ticket_compliance_endpoint(ticket_id: int):
+    try:
+        return compliance.redact_ticket_pii(ticket_id)
+    except ValueError as e:
+        raise HTTPException(status_code=404, detail=str(e))
 
 if __name__ == "__main__":
     import uvicorn

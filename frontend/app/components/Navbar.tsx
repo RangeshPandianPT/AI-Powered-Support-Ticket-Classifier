@@ -67,6 +67,10 @@ export default function Navbar({ onOpenBatchCSV, onIngestIMAP, isIngesting }: Na
           <span style={{ marginRight: 6 }}>📡</span>
           Omnichannel
         </Link>
+        <Link href="/compliance" className={`nav-link ${pathname === "/compliance" ? "active" : ""}`}>
+          <span style={{ marginRight: 6 }}>🛡️</span>
+          Compliance
+        </Link>
         <Link href="/portal" className={`nav-link ${pathname === "/portal" ? "active" : ""}`}>
           <span style={{ marginRight: 6 }}>🌐</span>
           Customer Portal

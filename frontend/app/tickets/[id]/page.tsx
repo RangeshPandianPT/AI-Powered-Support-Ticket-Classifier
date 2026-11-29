@@ -83,14 +83,41 @@ export default function TicketDetail() {
   const [promotingToKB, setPromotingToKB] = useState(false);
   const [kbPublishedInfo, setKbPublishedInfo] = useState<any>(null);
 
+  // Security & PII Compliance Guardrail State
+  const [complianceScan, setComplianceScan] = useState<any>(null);
+  const [redactingPII, setRedactingPII] = useState(false);
+
   useEffect(() => {
     if (id) {
       fetchTicketData();
       fetchIncidentData();
       fetchAutomationLogs();
       fetchCustomer360();
+      fetchComplianceScan();
     }
   }, [id]);
+
+  const fetchComplianceScan = async () => {
+    try {
+      const res = await axios.get(`http://127.0.0.1:8000/api/tickets/${id}/compliance`);
+      setComplianceScan(res.data);
+    } catch (e) {
+      console.error("Failed to fetch compliance scan", e);
+    }
+  };
+
+  const handleRedactTicketPII = async () => {
+    setRedactingPII(true);
+    try {
+      await axios.post(`http://127.0.0.1:8000/api/tickets/${id}/compliance/redact`);
+      await Promise.all([fetchTicketData(), fetchComplianceScan()]);
+      setAuditRefreshTrigger(t => t + 1);
+    } catch (e) {
+      console.error("Failed to redact ticket PII", e);
+    } finally {
+      setRedactingPII(false);
+    }
+  };
 
   const fetchCustomer360 = async () => {
     try {
@@ -1151,6 +1178,59 @@ export default function TicketDetail() {
                 {runningAutomations ? "Evaluating Rules..." : "Run Auto-Pilot Rules Now"}
               </button>
             </div>
+
+            {/* Security & PII Compliance Guardrail Card */}
+            {complianceScan && (
+              <div className="glass-card" style={{
+                borderLeft: `4px solid ${complianceScan.findings_count > 0 ? "#ef4444" : "#10b981"}`
+              }}>
+                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "0.6rem" }}>
+                  <h3 style={{ fontSize: "1rem", fontWeight: 700, color: "#fff", display: "flex", alignItems: "center", gap: "0.4rem", margin: 0 }}>
+                    <ShieldCheck size={16} color={complianceScan.findings_count > 0 ? "#f87171" : "#34d399"} />
+                    PII &amp; Security Guardrail
+                  </h3>
+                  <Link href="/compliance" style={{ fontSize: "0.74rem", color: "#38bdf8", textDecoration: "none" }}>
+                    Center &rarr;
+                  </Link>
+                </div>
+
+                {complianceScan.findings_count > 0 ? (
+                  <div>
+                    <div style={{ fontSize: "0.8rem", color: "#fca5a5", marginBottom: "0.5rem" }}>
+                      ⚠️ Detected <strong>{complianceScan.findings_count}</strong> sensitive entity(ies) ({complianceScan.risk_level} Risk):
+                    </div>
+                    <div style={{ display: "flex", gap: "0.35rem", flexWrap: "wrap", marginBottom: "0.75rem" }}>
+                      {complianceScan.findings.map((f: any, idx: number) => (
+                        <span key={idx} style={{
+                          fontSize: "0.7rem",
+                          background: "rgba(239, 68, 68, 0.16)",
+                          color: "#fca5a5",
+                          padding: "2px 6px",
+                          borderRadius: "4px",
+                          border: "1px solid rgba(239, 68, 68, 0.3)"
+                        }}>
+                          {f.type}: {f.preview}
+                        </span>
+                      ))}
+                    </div>
+                    <button
+                      className="btn btn-danger btn-sm"
+                      onClick={handleRedactTicketPII}
+                      disabled={redactingPII}
+                      style={{ width: "100%", fontSize: "0.76rem", display: "flex", alignItems: "center", justifyContent: "center", gap: "0.35rem" }}
+                    >
+                      <Lock size={13} />
+                      {redactingPII ? "Sanitizing..." : "Mask & Sanitize PII Now"}
+                    </button>
+                  </div>
+                ) : (
+                  <div style={{ fontSize: "0.8rem", color: "#6ee7b7", display: "flex", alignItems: "center", gap: "0.4rem" }}>
+                    <CheckCircle size={14} />
+                    <span>{complianceScan.is_redacted ? "PII masked and verified clean." : "Clean — no unmasked PII or secrets."}</span>
+                  </div>
+                )}
+              </div>
+            )}
 
             {/* AI Triage Card */}
             <div className="glass-card" style={{ 
